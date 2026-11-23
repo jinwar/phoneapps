@@ -20,6 +20,7 @@
   function render() {
     const held = new Set([...state.held.values()].map(v => v.note));
     const sustained = new Set([...state.sustained.values()].map(v => v.note));
+    window.PianoPractice?.setHeld?.(held);
     for (const [n, key] of keys) { key.classList.toggle('held', held.has(n)); key.classList.toggle('sustained', sustained.has(n)); }
     $('notes').textContent = state.notes().map(noteName).join(' · ') || '—';
     $('count').textContent = `${held.size} ${held.size === 1 ? 'note' : 'notes'} held`;

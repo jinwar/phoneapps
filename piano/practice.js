@@ -5,6 +5,7 @@ let demoAttempt=0;
 let score,events=[],follower,connected=false,mode='idle',audio,clock,voices=new Set(),demoStart=0,demoBeat=0,nextEvent=0,loadVersion=0;
 let scoreXML='',renderVersion=0,rendering=false;
 const notation=new PianoNotation($('score-notes'),jumpTo);
+const keyboard=new PianoScoreKeyboard($('score-keyboard'),$('keyboard-readout'));
 const tempo=()=>Math.max(20,Math.min(240,Number($('tempo').value)||100));
 function info(s){$('practice-message').textContent=s;}
 function stop(){demoAttempt++;clearInterval(clock);clock=null;for(const v of voices){try{v.stop();}catch{}}voices.clear();mode='idle';$('demo').textContent='▶ Demo';$('practice').textContent='Practice';$('tempo').disabled=false;}
@@ -13,6 +14,7 @@ function update(scroll=false){
  notation.position(index,null,scroll);
  $('progress').textContent=events.length ? `${Math.min(index+1,events.length)} / ${events.length}${index===events.length?' · Complete':''}`:'No score loaded';
  const e=events[index];$('target').textContent=e?(e.expected.length?e.expected.map(PianoMidi.noteName).join(' + '):'Rest'):(events.length?'Finished!':'Load a score to begin');
+ keyboard.setExpected(e?.expected||[]);
  $('demo').disabled=rendering||!events.length;$('practice').disabled=rendering||!events.length||!connected;$('restart').disabled=rendering||!events.length;
 
 }
@@ -23,6 +25,7 @@ function jumpTo(index){
 async function selectPart(){
  stop();const version=++renderVersion,partIndex=Number($('score-part').value),part=score.parts[partIndex];
  rendering=true;events=eventsFor(part);follower=new Follower(events);follower.jump(0);$('tempo').value=Math.round(Math.min(240,Math.max(20,part.tempo)));update();info('Preparing sheet music…');
+ keyboard.setRange(part.notes);
  try{await notation.load(scoreXML,partIndex,part,events);if(version!==renderVersion)return;rendering=false;update();info('Ready. Tap a note to choose a starting point.');return true;}
  catch(error){if(version!==renderVersion)return;events=[];rendering=false;update();info(`Could not display score: ${error.message}`);}
 }
@@ -66,6 +69,17 @@ $('delete-saved').addEventListener('click',async()=>{
  catch(error){$('library-message').textContent=`Could not remove saved score: ${error.message}`;}
 });
 refreshSaved().catch(error=>{$('library-message').textContent=`Saved scores are unavailable: ${error.message} You can still open a file.`;});
+async function loadDefault(){
+ const version=++loadVersion;info('Loading Canon in D…');
+ try{
+  const response=await fetch('scores/canon-in-d-easy.mxl');
+  if(!response.ok)throw Error('The default score could not be downloaded. Try Load Canon in D again.');
+  const blob=await response.blob();if(version!==loadVersion)return;
+  await load(new File([blob],'canon-in-d-easy.mxl'));
+ }catch(error){if(version===loadVersion)info(error.message);}
+}
+$('load-default').addEventListener('click',loadDefault);
+window.addEventListener('DOMContentLoaded',()=>{if(!loadVersion)loadDefault();},{once:true});
 $('score-file').addEventListener('change',e=>{load(e.target.files[0]);e.target.value='';});
 $('open-local').addEventListener('click',()=>$('score-file').click());
 $('open-drive').addEventListener('click',()=>{info('In the file picker, open the ☰ menu and choose Google Drive. If Drive is missing, install/open the Google Drive app and sign in, then try again.');$('score-file').click();});
@@ -108,6 +122,7 @@ $('demo').addEventListener('click',async()=>{
 });
 function pause(){demoAttempt++;stop();follower?.down.clear();update();}
 window.PianoPractice={
+ setHeld(notes){keyboard.setHeld(notes);},
  setConnected(value){connected=value;if(!value&&mode==='practice'){pause();info('Practice paused: reconnect your keyboard to continue.');}update();},
  receive(m){if(mode!=='practice'||!follower)return;const result=follower.input(m);if(result==='wrong')info('Wrong key — release it and play '+events[follower.index].expected.map(PianoMidi.noteName).join(' + ')+'.');
  else if(result==='partial')info('Keep these keys down and add the remaining chord notes.');

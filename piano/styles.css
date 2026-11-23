@@ -66,3 +66,22 @@ body.score-open { overflow: hidden; }
 .score-focused .score-toolbar, .score-focused .score-status { flex-shrink: 0; }
 .score-focused #practice-message { margin: 4px 0; font-size: .75rem; line-height: 1.3; max-height: 2.6em; overflow: auto; flex-shrink: 0; }
 @media(max-height: 500px) { .score-focused .score-status { margin-top: 4px; } .score-focused #practice-message { max-height: 1.3em; } }
+
+.score-keyboard-panel { flex-shrink: 0; margin: 4px 0; padding: 6px 8px; border: 1px solid #43515e; border-radius: 8px; background: #17232f; }
+.keyboard-legend { display: flex; gap: 16px; font-size: .7rem; margin-bottom: 4px; }
+.keyboard-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+.expected-legend::before { background: #68c8ff; }
+.pressed-legend::before { background: #ffc36b; }
+.matched-legend::before { background: #91e4d0; }
+.score-keyboard-window { overflow-x: auto; }
+#score-keyboard { position: relative; width: 100%; height: 78px; }
+.score-key { position: absolute; top: 0; box-sizing: border-box; border: 1px solid #263844; border-radius: 0 0 3px 3px; }
+.score-key.white { height: 76px; }
+.score-key.black { height: 48px; color: white; }
+.score-key span { display: none; position: absolute; bottom: 4px; width: 100%; text-align: center; font-size: 8px; line-height: 1; }
+.score-key.octave span, .score-key.expected span, .score-key.pressed span { display: block; }
+.score-key.expected { background: #68c8ff; color: #102d40; box-shadow: inset 0 -4px #1681bd; }
+.score-key.pressed { background: #ffc36b; color: #402800; box-shadow: inset 0 -4px #b37920; }
+.score-key.expected.pressed { background: #91e4d0; color: #102d28; box-shadow: inset 0 -4px #35ac90; }
+#keyboard-readout { margin: 4px 0 0; font-size: .7rem; line-height: 1.3; max-height: 2.6em; overflow: auto; }
+@media(max-height: 500px) { #score-keyboard { height: 46px; } .score-key.white { height: 44px; } .score-key.black { height: 29px; } .keyboard-legend { margin-bottom: 2px; } }

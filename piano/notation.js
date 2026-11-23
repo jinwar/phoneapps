@@ -42,13 +42,16 @@ class Notation {
     const last=lines[lines.length-1],bottom=(last.PositionAndShape.AbsolutePosition.y+last.StaffHeight)*scale;
     for(const entry of measure.staffEntries){
      const time=timing.start+entry.relInMeasureTimestamp.RealValue*4;
-     points.push({time,x:entry.PositionAndShape.AbsolutePosition.x*scale,top,bottom,system});
+     // Whole-measure rests are centered, not aligned to the sounding onset
+     // on another staff. Prefer pitched entries when merging the staves.
+     const pitched=entry.graphicalVoiceEntries?.some(voice=>voice.notes.some(note=>!note.sourceNote.isRest())) ?? true;
+     points.push({time,x:entry.PositionAndShape.AbsolutePosition.x*scale,top,bottom,system,pitched});
     }
     // Add an end-of-system anchor so long final notes continue towards the barline.
     if(measure===measure.ParentStaffLine.Measures.at(-1))points.push({time:timing.end,x:(measure.PositionAndShape.AbsolutePosition.x+measure.PositionAndShape.Size.width)*scale,top,bottom,system,end:true});
    }
   });
-  this.points=points.sort((a,b)=>a.time-b.time||Number(!!b.end)-Number(!!a.end)).filter((p,i,all)=>!i||p.time!==all[i-1].time||p.system!==all[i-1].system);
+  this.points=points.sort((a,b)=>a.time-b.time||Number(!!b.end)-Number(!!a.end)||Number(!!b.pitched)-Number(!!a.pitched)).filter((p,i,all)=>!i||p.time!==all[i-1].time||p.system!==all[i-1].system);
   this.position(this.index,this.beat);
  }
  position(index,beat=null,scroll=false){
@@ -62,7 +65,7 @@ class Notation {
   Object.assign(this.line.style,{left:`${x}px`,top:`${current.top-8}px`,height:`${current.bottom-current.top+16}px`});
   this.line.hidden=false;this.line.classList.toggle('complete',complete);
   this.host.setAttribute('aria-label',complete?'Score complete':`Sheet music. Position ${index+1} of ${this.events.length}. Tap a note to jump, or use arrow keys.`);
-  if(scroll||this.lastSystem!==current.system){this.lastSystem=current.system;const r=this.line.getBoundingClientRect(),h=this.host.parentElement.getBoundingClientRect();if(r.top<h.top||r.bottom>h.bottom||r.left<h.left||r.right>h.right)this.line.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});}
+  if(scroll||this.lastSystem!==current.system){this.lastSystem=current.system;const r=this.line.getBoundingClientRect(),h=this.host.parentElement.getBoundingClientRect();if(r.top<h.top||r.bottom>h.bottom||r.left<h.left||r.right>h.right)this.line.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'});}
  }
 }
 root.PianoNotation=Notation;

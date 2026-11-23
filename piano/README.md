@@ -25,6 +25,8 @@ Requires a standard BLE-MIDI keyboard or a class-compliant USB MIDI keyboard, a 
 
 ## MusicXML practice
 
+Canon in D (the bundled easy arrangement) loads automatically when the app opens. Use **Scores → Load Canon in D** to return to it after opening another score. The original compressed score is bundled at `scores/canon-in-d-easy.mxl`.
+
 Load a partwise `.mxl`, `.musicxml`, or `.xml` file (up to 20 MB, with a 20 MB expanded score limit). Compressed MXL files are unpacked locally, following `META-INF/container.xml`; stored and DEFLATE ZIP entries are supported. This works for local files and Google Drive selections. Select a part if the file contains multiple instruments. Notes from both piano staves/voices are grouped by onset; ties are combined and accidentals/transposition are converted to sounding MIDI pitches.
 
 - **Demonstrate** plays synthesized notes at the selected tempo and highlights the current position. Stop, changing part, jumping to a note, or hiding the app stops playback.
@@ -43,3 +45,9 @@ Playback/practice still uses the selected tempo, skips grace/cue and unpitched n
 Successfully loaded scores are automatically stored in IndexedDB on this browser/device, including scores imported as MXL or from Drive. The Scores panel lists saved titles and filenames, with Open and Remove buttons. A SHA-256 content ID prevents duplicate copies of the same XML. XML data and title metadata are saved together in one transaction; quota/permission failures leave the current score usable and display an error. Saved scores do not sync between devices, and clearing site data (or private browsing cleanup/browser eviction) can remove them. Keep originals. The engraving library still needs to load from the network or browser cache.
 
 Loading a score opens a viewport-filling sheet view with compact controls on top. The fullscreen icon requests native browser fullscreen from a user tap, with the same viewport layout as a fallback. Close or Escape returns to the page; Keyboard returns to connection settings. Scores opens the saved list without leaving the sheet. Settings contains part and tempo controls. The paper scrolls independently below the controls and reflows on viewport changes.
+
+The keyboard panel stays above the sheet in both play and practice views. Blue keys are the expected onset, amber keys are physically pressed, and green keys are both. Released notes held by the sustain pedal do not count as pressed. The range fits the score and expands for incoming notes outside it; swipe horizontally when needed. The text readout also names expected and pressed pitches.
+
+Cursor columns prioritize pitched notes over centered whole-measure rests on other staves, so bass-only passages track correctly. Position changes scroll immediately to avoid stale scroll animations during practice or jumps.
+
+Regression checks: run `node --test tests/notation.test.cjs tests/practice-ui.test.cjs tests/piano.test.cjs tests/piano-connection.test.cjs tests/mxl.test.cjs tests/library.test.cjs tests/view.test.cjs`. With a static server on port 8000 and Playwright installed, run `node tests/piano.browser.cjs` (set `CHROMIUM_PATH` if needed) for the bundled Canon, full simulated MIDI practice, real engraving geometry, demo, keyboard states, and mobile resize checks. Physical MIDI hardware still requires device testing.

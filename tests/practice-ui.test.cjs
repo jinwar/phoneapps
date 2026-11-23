@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {documentFromXML,xml}=require('./score.test.cjs');
 function setup(saved=new Map(),failSave=false){
  const elements={},scheduled=[];
- function el(){return {value:'',children:[],dataset:{},attrs:{},listeners:{},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v;},append(...v){this.children.push(...v);},replaceChildren(){this.children=[];},addEventListener(n,f){this.listeners[n]=f;},scrollIntoView(){},click(){this.clicked=true;this.listeners.click?.();}};}
+ function el(){return {style:{},value:'',children:[],dataset:{},attrs:{},listeners:{},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v;},append(...v){this.children.push(...v);},replaceChildren(){this.children=[];},addEventListener(n,f){this.listeners[n]=f;},scrollIntoView(){},click(){this.clicked=true;this.listeners.click?.();}};}
  const document={hidden:false,listeners:{},getElementById(id){return elements[id] ||= el();},createElement:el,createElementNS:el,addEventListener(n,f){this.listeners[n]=f;}};
  let audio;
  class AudioContext{constructor(){audio=this;this.currentTime=0;}async resume(){}createOscillator(){const o={frequency:{},connect(dest){return dest;},start(time){scheduled.push({frequency:this.frequency.value,time,osc:this});},stop(){this.stopped=true;},disconnect(){}};return o;}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}};}}
@@ -12,7 +12,9 @@ function setup(saved=new Map(),failSave=false){
  const PianoLibrary={async list(){return [...saved.values()];},async get(id){return saved.get(id);},async save(item){if(failSave)throw Error('Storage full');const value={...item,id:item.xml};saved.set(value.id,value);return value;},async remove(id){saved.delete(id);}};
  const window={AudioContext,PianoView:view,confirm:()=>true,addEventListener(){}};
  const intervals=new Map();let serial=0;
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../piano/practice.js'),'utf8'),{window,document,PianoLibrary,PianoNotation,PianoFiles:require('../piano/files.js'),PianoMidi:require('../piano/midi.js'),PianoScore:require('../piano/score.js'),DOMParser:class {parseFromString(){return documentFromXML();}},setInterval(fn){intervals.set(++serial,fn);return serial;},clearInterval(id){intervals.delete(id);}});
+ const context={window,document,PianoLibrary,PianoNotation,PianoFiles:require('../piano/files.js'),PianoMidi:require('../piano/midi.js'),PianoScore:require('../piano/score.js'),DOMParser:class {parseFromString(){return documentFromXML();}},setInterval(fn){intervals.set(++serial,fn);return serial;},clearInterval(id){intervals.delete(id);}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../piano/keyboard.js'),'utf8'),context);
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../piano/practice.js'),'utf8'),context);
  return {window,elements,document,scheduled,intervals,saved,view,get notation(){return notation;},get audio(){return audio;},click(id){return elements[id].listeners.click();},async load(){await elements['score-file'].listeners.change({target:{files:[{name:'test.musicxml',size:xml.length,async arrayBuffer(){return new TextEncoder().encode(xml).buffer;}}]}});await new Promise(setImmediate);}};
 }
 test('load creates tappable score, gates practice on connection, and Drive opens the document picker',async()=>{
