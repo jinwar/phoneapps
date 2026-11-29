@@ -1,12 +1,13 @@
+import {validAxes,alignVector} from './sensor-axes.mjs?v=1.8.0';
 import {validModelTemplates} from './template-validation.mjs?v=1.5.0';
 import {labelsFor} from './labels.mjs?v=1.3.0';
 // Original pocket-motion detector. Templates calibrated from six user-labeled
 // stationary candidates; exact event timing has not been independently verified.
-export const VERSION = 'suburi-1.4.0';
+export const VERSION = 'suburi-1.5.0';
 export const DEFAULTS = Object.freeze({ strong: .65, weak: .45, stationaryScale: 1.2, jumpHeight: 6, jumpAnchor: 14, jumpScale: 1 });
 const norm = a => Math.sqrt(a.reduce((s,v)=>s+v*v,0));
 export function validSettings(s) {
-  return s && ['strong','weak'].every(k=>Number.isFinite(s[k])&&s[k]>=.3&&s[k]<=1) &&
+  return s && ['stationaryAxes','jumpingAxes'].every(k=>s[k]===undefined||validAxes(s[k])) && ['strong','weak'].every(k=>Number.isFinite(s[k])&&s[k]>=.3&&s[k]<=1) &&
     ['stationaryScale','jumpScale'].every(k=>Number.isFinite(s[k])&&s[k]>=.5&&s[k]<=2) &&
     Number.isFinite(s.jumpHeight)&&s.jumpHeight>=2&&s.jumpHeight<=20 && Number.isFinite(s.jumpAnchor)&&s.jumpAnchor>=8&&s.jumpAnchor<=30;
 }
@@ -51,15 +52,15 @@ function peaks(values,height,distance,prominence=0) {
   for(const i of possible.sort((a,b)=>values[b]-values[a]))if(kept.every(j=>Math.abs(i-j)>=distance))kept.push(i);
   return kept.sort((a,b)=>a-b);
 }
-export function prepare(samples,templates,range=null) {
+export function prepare(samples,templates,range=null,settings=DEFAULTS) {
   const flat=templates.map(t=>t.flat());
   return preprocess(samples,range).map(rows=>{
-    const scores=[[],[]];
+    const scores=[[],[]],aligned=rows.map(r=>alignVector(r.slice(1),settings.stationaryAxes));
     for(let i=30;i<rows.length-30;i++){
-      const v=normalizeWindow(rows.slice(i-30,i+31).map(r=>r.slice(1)));
+      const v=normalizeWindow(aligned.slice(i-30,i+31));
       for(let j=0;j<2;j++)scores[j].push(v.reduce((s,x,k)=>s+x*flat[j][k],0));
     }
-    return { rows,scores,negativeY:rows.map(r=>-r[2]) };
+    return { rows,scores,negativeY:rows.map(r=>-alignVector(r.slice(1),settings.jumpingAxes)[1]) };
   });
 }
 export function detectPrepared(segments,settings=DEFAULTS) {
@@ -147,23 +148,24 @@ export function detectPrepared(segments,settings=DEFAULTS) {
   return { stationary:filtered, jumping, events };
 
 }
-export const detect=(samples,templates,settings=DEFAULTS,range=null)=>detectPrepared(prepare(samples,templates,range),settings);
+export const detect=(samples,templates,settings=DEFAULTS,range=null)=>detectPrepared(prepare(samples,templates,range,settings),settings);
 
 // Count supervision selects bounded parameters; never creates synthetic events.
 // Replays all labeled sessions of the target type plus negative examples.
-export function calibrate(sessions,templates,current,type) {
+export function calibrate(sessions,templates,current,type,referenceErrors=null) {
   if(!['stationary','jumping'].includes(type))return {settings:current,changed:false,message:'Label saved for analysis. This type does not yet have an automatic detector.'};
   const usable=sessions.flatMap(s=>labelsFor(s).filter(l=>['stationary','jumping','other'].includes(l.type)).map(label=>({...s,label})));
   const positive=usable.filter(s=>s.label.type===type);
   if(!positive.length)return {settings:current,changed:false,message:'No labeled sessions for this type.'};
-  const prepared=usable.map(s=>({data:prepare(s.samples,templates,s.label.range),expected:{stationary:s.label.type==='stationary'?s.label.count:0,jumping:s.label.type==='jumping'?s.label.count:0}}));
-  const loss=settings=>prepared.reduce((sum,p)=>{const detected=detectPrepared(p.data,settings);return sum+Math.abs(detected.stationary.length-p.expected.stationary)+Math.abs(detected.jumping.length-p.expected.jumping);},0);
-  const before=loss(current);let best={...current},bestLoss=before;
+  const prepared=usable.map(s=>({data:prepare(s.samples,templates,s.label.range,current),expected:{stationary:s.label.type==='stationary'?s.label.count:0,jumping:s.label.type==='jumping'?s.label.count:0}}));
+  const errors=settings=>prepared.map(p=>{const detected=detectPrepared(p.data,settings);return Math.abs(detected.stationary.length-p.expected.stationary)+Math.abs(detected.jumping.length-p.expected.jumping);});
+  const initial=errors(current),limits=referenceErrors||initial,before=initial.reduce((a,b)=>a+b,0);
+  let best={...current},bestLoss=initial.every((v,i)=>v<=limits[i])?before:Infinity;
   const candidates=[];
   if(type==='stationary')for(const strong of [.5,.55,.6,.65,.7,.75,.8,.85])for(const weak of [.35,.4,.45,.5,.55,.6,.65])for(const scale of [.8,1,1.2,1.4])candidates.push({...current,strong,weak,stationaryScale:scale});
   else for(const height of [3,4,5,6,7,8,10,12])for(const anchor of [10,14,18])for(const scale of [.8,1,1.2,1.4])candidates.push({...current,jumpHeight:height,jumpAnchor:anchor,jumpScale:scale});
   // Prefer the existing parameters on ties; do not repeatedly drift to extremes.
-  for(const settings of candidates){const error=loss(settings);if(error<bestLoss){best=settings;bestLoss=error;}}
+  for(const settings of candidates){const perRange=errors(settings),error=perRange.reduce((a,b)=>a+b,0);if(error<bestLoss&&perRange.every((v,i)=>v<=limits[i])){best=settings;bestLoss=error;}}
   return {settings:best,changed:bestLoss<before,before,after:bestLoss,sessions:new Set(usable.map(s=>s.id||s)).size,ranges:usable.length,
     message:bestLoss<before?`Settings updated: total count error on ${usable.length} saved labeled ranges fell from ${before} to ${bestLoss}. This is calibration, not an independent accuracy test.`:
     `Label saved. Current settings retained (total count error ${before} across ${usable.length} labeled ranges). More recordings may help; counts are never forced to match labels.`};
@@ -173,7 +175,7 @@ export function migrateModel(saved){
  if(!saved)return {version:VERSION,revision:0,settings:{...DEFAULTS}};
  if(!validModelTemplates(saved)||!validSettings(saved.settings)||!Number.isInteger(saved.revision)||saved.revision<0)throw Error('Saved model is invalid');
  if(saved.version===VERSION)return saved;
- if(['suburi-1.1.0','suburi-1.1.1','suburi-1.2.0','suburi-1.3.0'].includes(saved.version))return {...saved,version:VERSION,revision:saved.revision+1,previousModel:saved,updatedAt:new Date().toISOString(),migration:'Repeated-direction sequences supported. Existing settings and templates preserved; save a label to reanalyze a practice.'};
+ if(['suburi-1.1.0','suburi-1.1.1','suburi-1.2.0','suburi-1.3.0','suburi-1.4.0'].includes(saved.version))return {...saved,version:VERSION,revision:saved.revision+1,previousModel:saved,updatedAt:new Date().toISOString(),migration:'Personal phone-axis calibration supported. Existing settings and templates preserved; save a label to reanalyze a practice.'};
  if(saved.version!=='suburi-1.0.0')throw Error('Saved model version is not supported');
  return {version:VERSION,revision:saved.revision+1,settings:{...DEFAULTS},updatedAt:new Date().toISOString(),
    previousModel:saved,migration:'Updated stationary sequence detector and automatic type recognition. Previous model and original session reports preserved.'};

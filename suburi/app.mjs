@@ -3,8 +3,8 @@ import {validModelTemplates} from './template-validation.mjs?v=1.5.0';
 import {labelsFor,overlaps,validLabels} from './labels.mjs?v=1.3.0';
 let editingLabel=-1;
 import {createHistoryChart,mergeSummaries,validSummaries} from './history.mjs?v=1.6.0';
-import {drawCalibration} from './calibration-chart.mjs?v=1.5.0';
-import {VERSION,DEFAULTS,validSettings,migrateModel} from './detector.mjs?v=1.7.0';
+import {drawCalibration} from './calibration-chart.mjs?v=1.8.0';
+import {VERSION,DEFAULTS,validSettings,migrateModel} from './detector.mjs?v=1.8.0';
 import {openDatabase,readAll,save} from './storage.mjs?v=1.6.0';
 import {cadence,statistics,sessionEvents,practiceCounts} from './stats.mjs?v=1.1.1';
 import {download,shareFile,shareFailure} from './export.mjs?v=1.1.6';
@@ -169,7 +169,7 @@ $('label-form').onsubmit=async event=>{
  if(!Number.isInteger(count)||count<0||count>2000||!Number.isFinite(from)||!Number.isFinite(to)||from<0||to<=from||to>selected.duration+.05||(type==='other'&&count!==0)){ $('calibration-status').textContent='Enter a whole count (0–2000), valid time range inside this session, and zero swings for walking / other.';return;}
  if(overlaps(labelsFor(selected),[from,to],editingLabel)){$('calibration-status').textContent='This range overlaps another label. Use non-overlapping ranges; adjacent ranges may share an endpoint.';return;}
  const subset=selected.samples.filter(r=>r[0]>=from&&r[0]<=to);if(subset.length<120){$('calibration-status').textContent='Select at least two seconds of valid sensor data.';return;}
- busy=true;controls();$('calibration-status').textContent='Comparing settings against saved labeled sessions…';
+ busy=true;controls();$('calibration-status').textContent='Learning phone alignment and settings from saved labels… This may take a moment.';
  try{
  const rangeDetection=await workerCall('detect',{samples:subset,templates,model:selected.model,settings:selected.model.settings});
  const labels=labelsFor(selected).slice();if(editingLabel>=0)(selected.labelHistory??=[]).push(structuredClone(labels[editingLabel]));
@@ -224,7 +224,7 @@ function validSession(s){
 }
 async function init(){
  try{const response=await fetch('./templates.json');if(!response.ok)throw Error('Template file unavailable');templates=await response.json();if(templates.length!==2||!templates.every(t=>t.length===61&&t.every(r=>r.length===3&&r.every(Number.isFinite))))throw Error('Invalid templates');
- worker=new Worker(new URL('./worker.mjs?v=1.7.0',import.meta.url),{type:'module'});worker.onmessage=({data})=>{const job=pending.get(data.id);if(job){pending.delete(data.id);data.error?job.reject(Error(data.error)):job.resolve(data.result);}};worker.onerror=()=>{for(const p of pending.values())p.reject(Error('Detector worker failed'));pending.clear();ready=false;controls();};
+ worker=new Worker(new URL('./worker.mjs?v=1.8.0',import.meta.url),{type:'module'});worker.onmessage=({data})=>{const job=pending.get(data.id);if(job){pending.delete(data.id);data.error?job.reject(Error(data.error)):job.resolve(data.result);}};worker.onerror=()=>{for(const p of pending.values())p.reject(Error('Detector worker failed'));pending.clear();ready=false;controls();};
  try{db=await openDatabase();const data=await readAll(db);if(!data.sessions.every(validSession)||!validSummaries(data.summaries))throw Error('Saved data or model is incompatible');const nextModel=migrateModel(data.model);sessions=data.sessions;summaries=data.summaries;model=nextModel;const retained=await save(db,null,model);sessions=retained.sessions;summaries=retained.summaries;}
  catch(e){storageHealthy=false;$('storage-status').textContent=`Local history unavailable (${e.message}). Existing data will not be overwritten. Export new sessions before closing.`;}
  ready=true;if(sessions.length)choose([...sessions].sort((a,b)=>b.startedAt.localeCompare(a.startedAt))[0]);else history();controls();render();$('status').textContent='Ready. Record a practice, then optionally add the actual count for calibration.';

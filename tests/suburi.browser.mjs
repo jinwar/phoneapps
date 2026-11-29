@@ -8,11 +8,11 @@ async function setup(permission='granted'){
  await page.addInitScript(permission=>{window.DeviceMotionEvent.requestPermission=async()=>permission;window.motionTime=10000;performance.now=()=>window.motionTime;},permission);
  await page.goto('http://localhost:8000/suburi/');await page.waitForFunction(()=>!document.getElementById('start').disabled);return {context,page};
 }
-async function samples(page,amplitude=24){
- await page.evaluate(amplitude=>{const base=window.motionTime;for(let i=0;i<492;i++){
+async function samples(page,amplitude=24,axis='y'){
+ await page.evaluate(({amplitude,axis})=>{const base=window.motionTime;for(let i=0;i<492;i++){
  window.motionTime=base+i/60*1000;
- const e=new Event('devicemotion');Object.defineProperty(e,'acceleration',{value:{x:0,y:amplitude*Math.sin(2*Math.PI*i/60/.82),z:0}});window.dispatchEvent(e);
- }},amplitude);
+ const e=new Event('devicemotion');Object.defineProperty(e,'acceleration',{value:{x:0,y:0,z:0,[axis]:amplitude*Math.sin(2*Math.PI*i/60/.82)}});window.dispatchEvent(e);
+ }},{amplitude,axis});
 }
 async function finish(page){await page.click('#stop');await page.waitForFunction(()=>!document.getElementById('start').disabled);}
 try{
@@ -23,7 +23,7 @@ try{
   assert.equal(await page.textContent('#count'),'0');
   await page.selectOption('#label-type','jumping');await page.fill('#actual','10');await page.fill('#notes','right pocket, screen inward');await page.click('#calibrate');
   await page.waitForFunction(()=>!document.getElementById('calibrate').disabled);
-  assert.match(await page.textContent('#calibration-status'),/Settings updated/);
+  assert.match(await page.textContent('#calibration-status'),/personal calibration: labeled count error 10 → 0/);
   assert.match(await page.textContent('#model-info'),/Model 1/);
   assert.match(await page.textContent('#report'),/actual \(/);
   assert.equal(await page.textContent('#count'),'10');
@@ -55,6 +55,23 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:'/tmp/suburi-report.png',fullPage:true});
   assert.deepEqual(errors,[]);await context.close();
+ });
+ await test('personal phone alignment is plotted, exported, reloaded and used for new recordings',async()=>{
+  const {context,page}=await setup();await page.click('#start');await samples(page,24,'x');await finish(page);
+  assert.equal(await page.textContent('#count'),'0');
+  await page.selectOption('#label-type','jumping');await page.fill('#actual','10');await page.click('#calibrate');
+  await page.waitForFunction(()=>!document.getElementById('calibrate').disabled);
+  assert.match(await page.textContent('#calibration-status'),/Phone-axis alignment updated/);
+  await page.waitForFunction(()=>!document.getElementById('calibration-plots').hidden);
+  assert.match(await page.textContent('#threshold-summary'),/hayasuburi peak axis [−+]X/);
+  const event=page.waitForEvent('download');await page.click('#download');const file=await event;
+  const payload=JSON.parse(await readFile(await file.path(),'utf8'));
+  assert.equal(Math.abs(payload.model.settings.jumpingAxes[1]),1);
+  assert.equal(payload.sessions[0].calibration.templateLearning.alignment.changed,true);
+  assert.equal(payload.sessions[0].detections.jumping.length,10);
+  await page.reload();await page.waitForFunction(()=>!document.getElementById('start').disabled);
+  await page.click('#start');await samples(page,24,'x');await finish(page);
+  assert.equal(await page.textContent('#count'),'10');await context.close();
  });
  await test('two types in one practice survive editing, overlap rejection, reload, export and removal',async()=>{
   const {context,page}=await setup();await page.click('#start');await samples(page);await finish(page);

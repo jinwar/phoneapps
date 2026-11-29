@@ -1,3 +1,4 @@
+import {axisName,IDENTITY} from './sensor-axes.mjs?v=1.8.0';
 import {labelsFor} from './labels.mjs?v=1.3.0';
 // Similarity is dimensionless; keep it separate from acceleration thresholds.
 export function drawCalibration(segments,session,trial){
@@ -17,8 +18,8 @@ export function drawCalibration(segments,session,trial){
  }
  const thresholds=[{value:settings.jumpHeight,color:'#8fc7ff'},{value:settings.jumpAnchor,color:'#e7c878'}];
  if(previous)thresholds.push({value:previous.jumpHeight,color:'#8fc7ff',old:true},{value:previous.jumpAnchor,color:'#e7c878',old:true});
- let min=-1,max=Math.max(...thresholds.map(t=>t.value));for(const s of segments)for(const row of s.rows)for(const v of row.slice(1)){min=Math.min(min,v,-row[2]);max=Math.max(max,v,-row[2]);}
- plot('acceleration-chart',[...[1,2,3].map((axis,i)=>({color:['#e7a1ad','#a3b8c9','#bd9ae8'][i],parts:segments.map(s=>s.rows.map(r=>[r[0],r[axis]]))})),{color:'#8fc7ff',parts:segments.map(s=>s.rows.map(r=>[r[0],-r[2]]))}],[min-1,max+1],thresholds);
+ let min=-1,max=Math.max(...thresholds.map(t=>t.value));for(const s of segments)for(const row of s.rows)for(const v of row.slice(1)){min=Math.min(min,v,-v);max=Math.max(max,v,-v);}
+ plot('acceleration-chart',[...[1,2,3].map((axis,i)=>({color:['#e7a1ad','#a3b8c9','#bd9ae8'][i],parts:segments.map(s=>s.rows.map(r=>[r[0],r[axis]]))})),{color:'#8fc7ff',parts:segments.map(s=>s.rows.map((r,i)=>[r[0],s.negativeY[i]]))}],[min-1,max+1],thresholds);
  const similarity=[{value:settings.strong,color:'#b5f5cc'},{value:settings.weak,color:'#f0c78c'}];
  if(previous)similarity.push({value:previous.strong,color:'#b5f5cc',old:true},{value:previous.weak,color:'#f0c78c',old:true});
  plot('similarity-chart',[0,1].map((kind)=>({color:kind?'#f0c78c':'#b5f5cc',parts:segments.map(s=>s.scores[kind].map((v,i)=>[s.rows[i+30][0],v]))})),[-1,1],similarity);
@@ -29,5 +30,5 @@ export function drawCalibration(segments,session,trial){
   document.getElementById('hayasuburi-template-summary').textContent=`Whole practice: template ${trial.events.length} vs current ${current.length} hayasuburi. ${comparisons.join(' ')} Trial similarity threshold: ${trial.threshold}. Template: ${session.model.hayasuburiTemplate?'personalized':'original'}.`;
  }
  const change=(key)=>previous&&previous[key]!==settings[key]?`${previous[key]} → ${settings[key]}`:`${settings[key]}`;
- document.getElementById('threshold-summary').textContent=`Forward/backward template: ${session.model.stationaryTemplates?'personalized':'original'}. Similarity: strong ${change('strong')}, weak ${change('weak')}. Hayasuburi acceleration: peak ${change('jumpHeight')}, strong anchor ${change('jumpAnchor')} m/s². Timing scales: forward/backward ${change('stationaryScale')}, hayasuburi ${change('jumpScale')}. Threshold crossings also need a repeating sequence.`;
+ document.getElementById('threshold-summary').textContent=`Phone alignment: forward/backward ${(settings.stationaryAxes||IDENTITY).map(axisName).join(", ")}; hayasuburi peak axis ${axisName(-(settings.jumpingAxes||IDENTITY)[1])}. Forward/backward template: ${session.model.stationaryTemplates?'personalized':'original'}. Similarity: strong ${change('strong')}, weak ${change('weak')}. Hayasuburi acceleration: peak ${change('jumpHeight')}, strong anchor ${change('jumpAnchor')} m/s². Timing scales: forward/backward ${change('stationaryScale')}, hayasuburi ${change('jumpScale')}. Threshold crossings also need a repeating sequence.`;
 }
