@@ -17,7 +17,20 @@ let db,templates,model={version:VERSION,revision:0,settings:{...DEFAULTS}},sessi
 let started=0,lastSample=0,worker,sequence=0,wakeLock=null,storageHealthy=true,unsaved=false,livePending=false,lastCheckpoint=0;
 const pending=new Map();
 function workerCall(action,args){return new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({id,action,...args});});}
+function setupControls(){
+ for(const type of ['stationary','jumping']){
+  $(`setup-${type}`).disabled=!ready||running||busy;
+  const calibrated=sessions.filter(s=>s.setupType===type&&s.calibration&&labelsFor(s).some(l=>l.type===type)).sort((a,b)=>b.startedAt.localeCompare(a.startedAt))[0];
+  const label=calibrated&&labelsFor(calibrated).find(l=>l.type===type);
+  $(`setup-${type}-progress`).textContent=label?`Calibrated · actual ${label.count} · estimated ${label.predictedAfter??'—'}. You can record again.`:'Not calibrated yet.';
+ }
+ const guided=selected?.setupType;
+ $('setup-finish').hidden=!(running&&guided);$('setup-finish').disabled=busy;
+ $('setup-confirm').hidden=!guided||running||!selected.samples.length;
+ for(const id of ['setup-count','setup-from','setup-to','setup-save'])$(id).disabled=busy||running||!guided;
+}
 function controls(){
+ setupControls();
  $('start').disabled=!ready||running||busy;$('stop').disabled=!running||busy;
  $('history').disabled=running||busy;
  $('calibrate').disabled=!selected||running||busy||!selected.samples.length;
@@ -131,7 +144,9 @@ function renderLabels(){
  row.append(text,edit,remove);list.append(row);});
 }
 $('add-label').onclick=()=>{if(selected&&!running&&!busy)labelForm();};
-function choose(s){selected=s;labelForm(labelsFor(s).length?0:-1);renderLabels();refreshCalibration(s);history();controls();render();$('calibration-status').textContent=s.calibration?.message||'Add a type, count and time range, then save to calibrate.';}
+function choose(s){selected=s;
+ if(s.setupType){const label=labelsFor(s).find(l=>l.type===s.setupType);$('setup-count').value=label?.count??10;$('setup-from').value=label?.range[0]??0;$('setup-to').value=label?.range[1]??(s.samples.at(-1)?.[0]||s.duration).toFixed(2);$('setup-review-title').textContent=`Confirm ${TYPES[s.setupType]}`;}
+labelForm(labelsFor(s).length?0:-1);renderLabels();refreshCalibration(s);history();controls();render();$('calibration-status').textContent=s.calibration?.message||'Add a type, count and time range, then save to calibrate.';}
 async function acquireWake(){try{const lock=await navigator.wakeLock?.request('screen');if(running)wakeLock=lock;else await lock?.release();}catch{}}
 function motion(event){
  if(!running)return;const a=event.acceleration;if(!a||![a.x,a.y,a.z].every(Number.isFinite))return;
@@ -147,23 +162,26 @@ async function finish(message='Practice finished. Review your report or enter a 
  window.removeEventListener('devicemotion',motion);wakeLock?.release().catch(()=>{});wakeLock=null;controls();$('status').textContent='Finalizing practice…';
  try{await updateDetection(selected);await persist(selected);choose(selected);$('status').textContent=message;}
  catch(e){$('status').textContent=`Analysis failed: ${e.message}. Raw data can still be exported.`;await persist(selected);}
- finally{busy=false;controls();render();}
+ finally{busy=false;controls();render();if(selected.setupType)$('setup-status').textContent=`${$('status').textContent} Confirm your actual count below before calibrating.`;}
 }
-$('start').onclick=async()=>{
+async function startRecording(setupType=null){
  if(running||busy||!ready)return;
  if(!window.isSecureContext||!window.DeviceMotionEvent){$('status').textContent='Motion recording needs HTTPS and a supported phone browser.';return;}
  busy=true;let recorded=false;controls();
  try{
  if(typeof DeviceMotionEvent.requestPermission==='function'&&await DeviceMotionEvent.requestPermission()!=='granted')throw Error('Motion permission denied. Allow motion access in browser settings.');
  if(document.hidden)throw Error('Return to this page before starting.');
- selected={id:crypto.randomUUID(),startedAt:new Date().toISOString(),type:'auto',duration:0,samples:[],detections:{stationary:[],jumping:[]},model:structuredClone(model),labels:[]};sessions.push(selected);started=performance.now();lastSample=started;lastCheckpoint=started;running=true;recorded=true;plotRequest++;$('calibration-plots').hidden=true;$('calibration-effect').textContent='';
+ selected={id:crypto.randomUUID(),startedAt:new Date().toISOString(),type:'auto',...(setupType?{setupType}:{}),duration:0,samples:[],detections:{stationary:[],jumping:[]},model:structuredClone(model),labels:[]};sessions.push(selected);started=performance.now();lastSample=started;lastCheckpoint=started;running=true;recorded=true;plotRequest++;$('calibration-plots').hidden=true;$('calibration-effect').textContent='';
  window.addEventListener('devicemotion',motion);acquireWake();choose(selected);$('status').textContent='Recording. Put the phone in the calibrated pocket and find your rhythm.';$('calibration-status').textContent='Finish, then enter the actual count and type to calibrate.';await persist(selected);
  }catch(e){$('status').textContent=e.message;}finally{if(!recorded||running)busy=false;controls();}
-};
+}
+$('start').onclick=()=>startRecording();
+for(const type of ['stationary','jumping'])$(`setup-${type}`).onclick=async()=>{await startRecording(type);$('setup-status').textContent=running?`Recording ${TYPES[type]}: perform 10 swings, then tap Finish recording. Keep the same pocket and orientation.`:$('status').textContent;};
+$('setup-finish').onclick=()=>finish();
 $('stop').onclick=()=>finish();
 $('history').onchange=()=>{const s=sessions.find(s=>s.id===$('history').value);if(s)choose(s);};
 $('label-type').onchange=()=>{if($('label-type').value==='other')$('actual').value=0;};
-$('label-form').onsubmit=async event=>{
+async function saveLabel(event){
  event.preventDefault();if(running||busy||!selected)return;
  const count=Number($('actual').value),from=Number($('range-start').value),to=Number($('range-end').value),type=$('label-type').value;
  if(!Number.isInteger(count)||count<0||count>2000||!Number.isFinite(from)||!Number.isFinite(to)||from<0||to<=from||to>selected.duration+.05||(type==='other'&&count!==0)){ $('calibration-status').textContent='Enter a whole count (0–2000), valid time range inside this session, and zero swings for walking / other.';return;}
@@ -193,6 +211,16 @@ $('label-form').onsubmit=async event=>{
  await persist(selected,model);$('calibration-status').textContent=fit.message;history();render();renderLabels();refreshCalibration(selected);
  }catch(e){$('calibration-status').textContent=`Could not adjust settings: ${e.message}. Export the labeled recording for analysis.`;}
  finally{busy=false;renderLabels();controls();}
+}
+$('label-form').onsubmit=saveLabel;
+$('setup-confirm').onsubmit=async event=>{
+ event.preventDefault();if(running||busy||!selected?.setupType)return;
+ const count=$('setup-count').value,from=$('setup-from').value,to=$('setup-to').value;
+ labelForm(labelsFor(selected).findIndex(l=>l.type===selected.setupType));
+ $('label-type').value=selected.setupType;$('actual').value=count;$('range-start').value=from;$('range-end').value=to;
+ $('setup-status').textContent='Learning your movement… Please wait.';
+ await saveLabel(event);
+ $('setup-status').textContent=$('calibration-status').textContent+(storageHealthy&&!unsaved?'':' Export a backup before closing: local saving is unavailable.');
 };
 function exportFile(){
  const list=$('export-scope').value==='selected'&&selected?[selected]:[...sessions].sort((a,b)=>a.startedAt.localeCompare(b.startedAt));

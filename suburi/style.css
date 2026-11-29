@@ -12,3 +12,5 @@
 .lifetime{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}.lifetime span{display:block;font-size:12px;color:#9dafc2}.lifetime strong{display:block;font-size:28px;margin-top:6px;font-variant-numeric:tabular-nums}.history-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}#history-chart{height:240px}
 
 #saved-labels{list-style:none;padding:0}#saved-labels li{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#saved-labels li span{flex-basis:100%;font-size:13px}
+
+.setup-step{padding:12px 0;border-bottom:1px solid #2a3a4c}.setup-step button{width:100%;white-space:normal}#setup-finish{width:100%;margin-top:16px}#setup-status{font-size:14px;line-height:1.5}

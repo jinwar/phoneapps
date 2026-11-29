@@ -73,6 +73,49 @@ try{
   await page.click('#start');await samples(page,24,'x');await finish(page);
   assert.equal(await page.textContent('#count'),'10');await context.close();
  });
+ await test('new-user setup records both types, confirms counts, calibrates and persists labeled recordings',async()=>{
+  const {context,page}=await setup(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  assert.equal(await page.locator('main > section').last().getAttribute('id'),'new-user-calibration');
+  await page.click('#setup-stationary');
+  assert.equal(await page.locator('#setup-jumping').isDisabled(),true);
+  await page.evaluate(async()=>{
+   const templates=await (await fetch('./templates.json')).json(),rows=Array.from({length:900},()=>[0,0,0]);
+   for(let n=0;n<10;n++)templates[n%2].forEach((v,i)=>{rows[90+n*78+i-30]=v.map(x=>20*x);});
+   const base=window.motionTime;
+   rows.forEach(([x,y,z],i)=>{window.motionTime=base+i/60*1000;const e=new Event('devicemotion');Object.defineProperty(e,'acceleration',{value:{x,y,z}});window.dispatchEvent(e);});
+  });
+  await page.click('#setup-finish');await page.waitForFunction(()=>!document.getElementById('setup-save').disabled);
+  assert.equal(await page.inputValue('#setup-count'),'10');
+  await page.click('#setup-save');await page.waitForFunction(()=>!document.getElementById('setup-save').disabled);
+  assert.match(await page.textContent('#setup-stationary-progress'),/Calibrated · actual 10/);
+  await page.click('#setup-jumping');await samples(page,24,'x');
+  await page.click('#setup-finish');await page.waitForFunction(()=>!document.getElementById('setup-save').disabled);
+  await page.fill('#setup-to','99');await page.click('#setup-save');
+  assert.match(await page.textContent('#setup-status'),/valid time range/);
+  await page.fill('#setup-to','8.18');await page.click('#setup-save');await page.waitForFunction(()=>!document.getElementById('setup-save').disabled);
+  assert.match(await page.textContent('#setup-jumping-progress'),/Calibrated · actual 10/);
+  assert.match(await page.textContent('#setup-status'),/personal calibration/);
+  await page.reload();await page.waitForFunction(()=>!document.getElementById('start').disabled);
+  for(const type of ['stationary','jumping'])assert.match(await page.textContent(`#setup-${type}-progress`),/Calibrated · actual 10/);
+  assert.equal(await page.locator('#setup-confirm').isVisible(),true);
+  const event=page.waitForEvent('download');await page.click('#download');const file=await event;
+  const payload=JSON.parse(await readFile(await file.path(),'utf8'));
+  assert.equal(payload.sessions.length,2);
+  for(const s of payload.sessions){assert.equal(s.type,'auto');assert.equal(s.labels.length,1);assert.equal(s.labels[0].type,s.setupType);assert.equal(s.labels[0].count,10);assert.ok(s.calibration);}
+  assert.equal(Math.abs(payload.model.settings.jumpingAxes[1]),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:'/tmp/suburi-new-user.png',fullPage:true});
+  await page.click('#start');await samples(page,24,'x');await finish(page);
+  assert.equal(await page.textContent('#count'),'10');assert.equal(await page.locator('#setup-confirm').isVisible(),false);
+  assert.deepEqual(errors,[]);await context.close();
+ });
+ await test('new-user recording reports denied motion permission without a phantom completed step',async()=>{
+  const {context,page}=await setup('denied');await page.click('#setup-stationary');
+  assert.match(await page.textContent('#setup-status'),/permission denied/);
+  assert.match(await page.textContent('#setup-stationary-progress'),/Not calibrated/);
+  assert.equal(await page.locator('#setup-confirm').isVisible(),false);
+  assert.equal(await page.locator('#setup-stationary').isEnabled(),true);await context.close();
+ });
  await test('two types in one practice survive editing, overlap rejection, reload, export and removal',async()=>{
   const {context,page}=await setup();await page.click('#start');await samples(page);await finish(page);
   await page.selectOption('#label-type','stationary');await page.fill('#actual','0');await page.fill('#range-end','4');await page.click('#calibrate');await page.waitForFunction(()=>!document.getElementById('calibrate').disabled);
