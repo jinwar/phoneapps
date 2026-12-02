@@ -4,7 +4,7 @@ Small phone-friendly web apps built with plain HTML, CSS, and JavaScript. No bui
 
 **[Open Phone Apps](https://jinwar.github.io/phoneapps/)** · **[Open 7 Minute Workout](https://jinwar.github.io/phoneapps/workout/)**
 
-- `/`: home page with an icon and link for every app.
+- `/`: home page with an icon and link for every app. Toggle **Small icons** for a compact launcher, use **Reorder** and the arrows to arrange apps, or tap **Shuffle** for a new order. Layout and order are saved in this browser on this device.
 - `/suburi/`: pocket-motion kendo counter with live cadence, practice reports, labeled calibration, and JSON / Google Drive export. See [setup and limitations](suburi/README.md).
 - `/accelerometer/`: record three-axis acceleration with start/stop controls, timestamped CSV download, and Google Drive export. See [setup and usage](accelerometer/README.md).
 - `/flashlight/`: screen flashlight with color and brightness controls.

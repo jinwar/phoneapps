@@ -7,13 +7,23 @@
   <meta name="description" content="Simple, useful phone apps: a flashlight, tone generator, frame-by-frame video viewer, MIDI piano, jump counter, 7-minute workout, accelerometer recorder, and suburi practice tracker.">
   <title>Phone Apps</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="home.js" defer></script>
 </head>
 <body>
   <main>
     <p class="eyebrow">Your pocket toolkit</p>
     <h1>Little apps.<br>Ready when you are.</h1>
     <p class="intro">Simple tools for your phone. Pick an app to get started.</p>
-    <nav class="apps" aria-label="Phone apps">
+    <div class="home-toolbar" id="home-toolbar" hidden>
+      <label class="compact-toggle"><input id="compact-view" type="checkbox" role="switch"><span>Small icons</span></label>
+      <div class="layout-actions">
+        <button id="reorder-apps" type="button" aria-pressed="false" aria-controls="app-list">Reorder</button>
+        <button id="shuffle-apps" type="button">Shuffle</button>
+      </div>
+    </div>
+    <p id="reorder-help" class="layout-help" hidden>Use the arrows to move apps earlier or later. Tap Done when you’re finished.</p>
+    <p id="layout-status" class="layout-help" role="status" aria-live="polite"></p>
+    <nav class="apps" id="app-list" aria-label="Phone apps">
       <a class="card" href="flashlight/">
         <img class="app-icon" src="flashlight/icons/icon.svg" alt="" width="68" height="68">
         <h2>Flashlight</h2>

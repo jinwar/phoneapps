@@ -37,3 +37,33 @@ button { font: inherit; cursor: pointer; min-height: 48px; border-radius: 14px; 
 .note { font-size: .85rem; line-height: 1.6; color: #aebbc9; }
 :focus-visible { outline: 3px solid #91e4d0; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+
+/* Home-page layout controls; app pages keep their existing card styles. */
+.home-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 28px; }
+.home-toolbar[hidden], .reorder-controls[hidden], .layout-help[hidden] { display: none; }
+.compact-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; font-size: .9rem; cursor: pointer; }
+.compact-toggle input { appearance: none; width: 42px; height: 26px; margin: 0; border: 1px solid #526170; border-radius: 20px; background: #273340; position: relative; cursor: pointer; flex-shrink: 0; }
+.compact-toggle input::before { content: ''; position: absolute; width: 18px; height: 18px; top: 3px; left: 3px; background: #c7d2dc; border-radius: 50%; }
+.compact-toggle input:checked { background: #91e4d0; border-color: #91e4d0; }
+.compact-toggle input:checked::before { background: #101c22; transform: translateX(16px); }
+.layout-actions { display: flex; gap: 8px; }
+.layout-actions button, .reorder-controls button { border: 1px solid #526170; background: #1a222d; color: #e1eee9; padding: 10px 14px; font-size: .85rem; }
+.layout-actions button[aria-pressed=true] { background: #91e4d0; color: #101c22; border-color: #91e4d0; }
+.layout-help { font-size: .8rem; color: #aebbc9; line-height: 1.6; margin: 12px 0; }
+#layout-status:empty { display: none; }
+#app-list { margin-top: 22px; }
+.app-item { min-width: 0; display: flex; flex-direction: column; }
+.app-item .card { display: block; flex: 1; }
+.reorder-controls { display: flex; justify-content: center; gap: 8px; padding: 10px 0 0; }
+.reorder-controls button { min-width: 48px; font-size: 1.2rem; }
+.reorder-controls button:disabled { opacity: .3; cursor: default; }
+.apps.compact { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
+.apps.compact .card { text-align: center; padding: 14px 6px; border-radius: 18px; background: transparent; border-color: transparent; }
+.apps.compact .card:hover { background: #1a222d; border-color: #526170; }
+.apps.compact .app-icon { width: 52px; height: 52px; border-radius: 14px; }
+.apps.compact h2 { font-size: .75rem; letter-spacing: -.015em; line-height: 1.35; font-weight: 600; margin: 10px 0 0; overflow-wrap: anywhere; }
+.apps.compact .card p, .apps.compact .open { display: none; }
+.apps.compact.reordering { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+@media (max-width: 360px) { .apps.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); } .apps.compact.reordering { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+@media (max-width: 340px) { .apps.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
