@@ -1,10 +1,11 @@
-import {EXERCISES, STAGES, TOTAL_SECONDS, sideAt, formatDuration} from './routine.mjs';
+import {EXERCISES, STAGES, TOTAL_SECONDS, sideAt, sidePhase, timerCues, formatDuration} from './routine.mjs';
 import {createSession, advance, navigate, finishSession} from './session.mjs';
 import {readHistory, writeHistory, STORAGE_KEY} from './storage.mjs';
 import {figure} from './figures.mjs';
 const $=id=>document.getElementById(id);
 const format=formatDuration;
-let sessions=[], session=null, canSave=true, lastTick=0, lastSave=0, cueKey='', lastCount='', wakeLock=null, soundContext=null;
+const tones=new Set();
+let sessions=[], session=null, canSave=true, lastTick=0, lastSave=0, cueKey='', wakeLock=null, soundContext=null;
 try { sessions=readHistory(localStorage); } catch {
   canSave=false; $('storage-warning').hidden=false;
   $('storage-warning').textContent='Saved history could not be read. Existing data has been left untouched. This practice can still be exported, but will not be saved in this browser.';
@@ -23,11 +24,15 @@ function speak(text) {
   const utterance=new SpeechSynthesisUtterance(text); utterance.rate=1.05;
   speechSynthesis.speak(utterance);
 }
-function beep() {
+function beep(count=1) {
   if(!$('sound').checked || !soundContext || soundContext.state!=='running') return;
-  const oscillator=soundContext.createOscillator(), gain=soundContext.createGain(), now=soundContext.currentTime;
-  oscillator.frequency.value=720; gain.gain.setValueAtTime(.07,now); gain.gain.exponentialRampToValueAtTime(.001,now+.13);
-  oscillator.connect(gain); gain.connect(soundContext.destination); oscillator.start(now); oscillator.stop(now+.14);
+  for(let i=0;i<count;i++) {
+    const oscillator=soundContext.createOscillator(), gain=soundContext.createGain(), now=soundContext.currentTime+i*.24;
+    oscillator.frequency.value=720; gain.gain.setValueAtTime(.07,now); gain.gain.exponentialRampToValueAtTime(.001,now+.13);
+    oscillator.connect(gain); gain.connect(soundContext.destination); tones.add(oscillator);
+    oscillator.onended=()=>{tones.delete(oscillator);oscillator.disconnect();gain.disconnect();};
+    oscillator.start(now); oscillator.stop(now+.14);
+  }
 }
 function unlockSound() {
   if(!$('sound').checked) return;
@@ -38,14 +43,14 @@ async function screenAwake() {
   try { const lock=await navigator.wakeLock.request('screen'); if(!session?.running || document.hidden) await lock.release(); else { wakeLock=lock; lock.addEventListener('release',()=>{if(wakeLock===lock) wakeLock=null;}); } } catch {}
 }
 function releaseScreen() { const lock=wakeLock; wakeLock=null; if(lock) lock.release().catch(()=>{}); }
-function silence() { if('speechSynthesis' in window) speechSynthesis.cancel(); }
+function silence() { if('speechSynthesis' in window) speechSynthesis.cancel(); for(const tone of tones) {try {tone.stop();} catch {}} tones.clear(); }
 function pause(message='Paused. Take your time.') {
   if(!session || session.status!=='active') return;
   session.running=false; silence(); releaseScreen(); $('notice').textContent=message; save(); render();
 }
 function resume() {
   if(!session || session.status!=='active') return;
-  unlockSound(); session.running=true; lastTick=performance.now(); cueKey=''; lastCount='';
+  unlockSound(); session.running=true; lastTick=performance.now(); cueKey='';
   $('notice').textContent=''; save(); screenAwake(); render();
 }
 function start() {
@@ -61,11 +66,8 @@ function announce() {
   const key=transitionKey();
   if(key!==cueKey) {
     cueKey=key;
-    speak(stage.kind==='prepare' ? 'Get ready. Start with jumping jacks.' : stage.kind==='rest' ? `Rest. Next, ${exercise.name}.` : stage.exercise===11 ? `${sideAt(session.elapsed)} side plank. Twenty seconds.` : exercise.name);
+    speak(stage.kind==='prepare' ? 'Get ready. Start with jumping jacks.' : stage.kind==='rest' ? `Rest. Next, ${exercise.name}.` : stage.exercise===11 ? (sideAt(session.elapsed)==='Switch' ? 'Change sides. Five seconds to get ready.' : `${sideAt(session.elapsed)} side plank. Twenty seconds.`) : exercise.name);
   }
-  const remaining=Math.ceil(stage.kind==='work' && stage.exercise===11 && session.elapsed<20 ? 20-session.elapsed : stage.seconds-session.elapsed);
-  const countKey=`${key}:${remaining}`;
-  if(remaining>0 && remaining<=3 && countKey!==lastCount) { lastCount=countKey; beep(); }
 }
 function render() {
   const active=session?.status==='active';
@@ -74,16 +76,18 @@ function render() {
   $('history-count').textContent=sessions.length;
   if(active) {
     const stage=STAGES[session.stage], ex=EXERCISES[stage.exercise];
-    $('phase').textContent=session.running ? ({prepare:'GET READY', rest:'BREATHE & RESET',work:'LET’S MOVE'}[stage.kind]) : 'PAUSED';
+    const side=stage.kind==='work' && ex.id===11 ? sidePhase(session.elapsed) : null;
+    const switching=side?.kind==='transition';
+    $('phase').textContent=session.running ? (switching ? 'CHANGE SIDES' : {prepare:'GET READY', rest:'BREATHE & RESET',work:'LET’S MOVE'}[stage.kind]) : 'PAUSED';
     $('position').textContent=`${String(stage.exercise+1).padStart(2,'0')} / ${EXERCISES.length}`;
-    $('exercise').textContent=stage.kind==='prepare' ? 'Get ready' : stage.kind==='rest' ? 'Take a rest' : ex.name;
-    $('instruction').textContent=stage.kind==='prepare' ? 'Find a little space. We’ll start with jumping jacks.' : stage.kind==='rest' ? `Coming up: ${ex.name}` : ex.id===11 ? `${sideAt(session.elapsed)} side · ${session.elapsed<20 ? 'Switch to your left at the cue.' : 'The final stretch. Keep breathing.'}` : ex.instruction;
+    $('exercise').textContent=stage.kind==='prepare' ? 'Get ready' : stage.kind==='rest' ? 'Take a rest' : switching ? 'Change sides' : ex.name;
+    $('instruction').textContent=stage.kind==='prepare' ? 'Find a little space. We’ll start with jumping jacks.' : stage.kind==='rest' ? `Coming up: ${ex.name}` : ex.id===11 ? (switching ? 'Take 5 seconds to get into position on your left side.' : `${side.name} side · ${side.name==='Right' ? 'A 5-second break follows to change sides.' : 'The final stretch. Keep breathing.'}`) : ex.instruction;
     $('figure').innerHTML=figure(ex.pose);
-    const remaining=stage.kind==='work' && ex.id===11 && session.elapsed<20 ? 20-session.elapsed : stage.seconds-session.elapsed;
+    const remaining=side ? side.remaining : stage.seconds-session.elapsed;
     $('remaining').textContent=format(remaining);
-    $('timer-label').textContent=stage.kind==='work' && ex.id===11 ? `${sideAt(session.elapsed).toUpperCase()} SIDE · 20 SECONDS` : stage.kind==='work' ? 'SECONDS OF MOVEMENT' : 'SECONDS TO PREPARE';
+    $('timer-label').textContent=stage.kind==='work' && ex.id===11 ? (switching ? 'SECONDS TO CHANGE SIDES' : `${side.name.toUpperCase()} SIDE · 20 SECONDS`) : stage.kind==='work' ? 'SECONDS OF MOVEMENT' : 'SECONDS TO PREPARE';
     $('progress').value=(STAGES.slice(0,session.stage).reduce((sum,s)=>sum+s.seconds,0)+session.elapsed)/TOTAL_SECONDS;
-    $('next').textContent=stage.kind!=='work' ? `Up next · ${ex.name}` : ex.id===11 ? (session.elapsed<20 ? 'Up next · Left side plank' : 'Up next · You’re done!') : `Up next · ${EXERCISES[ex.id+1].name}`;
+    $('next').textContent=stage.kind!=='work' ? `Up next · ${ex.name}` : ex.id===11 ? (side.name==='Right' ? 'Up next · 5 seconds to change sides' : switching ? 'Up next · Left side plank' : 'Up next · You’re done!') : `Up next · ${EXERCISES[ex.id+1].name}`;
     $('toggle').textContent=session.running?'Pause':'Resume';
     $('previous').disabled=stage.exercise===0;
     $('forward').disabled=stage.kind==='work' && stage.exercise===EXERCISES.length-1;
@@ -142,20 +146,26 @@ function syncClock() {
   const elapsed=(now-lastTick)/1000;lastTick=now;
   // A throttled browser cannot deliver reliable cues. Never silently count a long gap.
   if(elapsed>2) { pause('Timer paused after an interruption. Resume when you’re ready.'); return; }
+  const beforeStage=session.stage, beforeElapsed=session.elapsed;
   advance(session,elapsed);
   if(session.status!=='active') { silence(); releaseScreen(); save(); speak(session.status==='completed'?'Well done. Workout complete.':'Practice finished and saved.'); }
+  for(let i=beforeStage;i<=session.stage;i++) {
+    const from=i===beforeStage ? beforeElapsed : 0;
+    const to=i===session.stage ? session.elapsed : STAGES[i].seconds;
+    for(const count of timerCues(STAGES[i],from,to)) beep(count);
+  }
   if(now-lastSave>1000) { save();lastSave=now; }
 }
-$('summary').textContent='Your audio’s routine, at your pace. 30-second exercises, 10-second rests, and a final 20 seconds on each side.';
+$('summary').textContent='Your audio’s routine, at your pace. 30-second exercises, 10-second rests, and 20 seconds per side with 5 seconds to change position.';
 $('routine-duration').textContent=`${format(TOTAL_SECONDS)} with preparation`;
 for(const exercise of EXERCISES) {
   const li=document.createElement('li');
-  li.innerHTML=`<span class="number">${exercise.id+1}</span><span class="name">${exercise.name}</span><span class="duration">${exercise.id===11?'20s + 20s':`${exercise.seconds}s`}</span>`;
+  li.innerHTML=`<span class="number">${exercise.id+1}</span><span class="name">${exercise.name}</span><span class="duration">${exercise.id===11?'20s · 5s rest · 20s':`${exercise.seconds}s`}</span>`;
   $('routine').append(li);
 }
 $('start').addEventListener('click',start);
 $('toggle').addEventListener('click',()=>{if(session.running){syncClock();pause();}else resume();});
-for(const [id,direction] of [['previous',-1],['forward',1]]) $(id).addEventListener('click',()=>{syncClock();if(session?.status!=='active')return;navigate(session,direction);cueKey='';lastCount='';lastTick=performance.now();save();render();});
+for(const [id,direction] of [['previous',-1],['forward',1]]) $(id).addEventListener('click',()=>{syncClock();if(session?.status!=='active')return;silence();navigate(session,direction);cueKey='';lastTick=performance.now();save();render();});
 $('finish').addEventListener('click',()=>{syncClock();if(session?.status==='active')finishSession(session);silence();releaseScreen();$('notice').textContent='';save();render();});
 $('sound').addEventListener('change',()=>{silence();if($('sound').checked){unlockSound();cueKey='';announce();}});
 for(const name of ['practice','history']) {

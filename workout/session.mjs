@@ -1,7 +1,7 @@
 import {EXERCISES, STAGES, workStage} from './routine.mjs';
 export function createSession(now = new Date().toISOString()) {
   return {id:globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, startedAt:now, updatedAt:now,
-    endedAt:null, status:'active', stage:0, elapsed:0, activeSeconds:0, workSeconds:0,
+    routineVersion:2, endedAt:null, status:'active', stage:0, elapsed:0, activeSeconds:0, workSeconds:0,
     completed:[], skipped:[], visits:[], running:false};
 }
 function visit(session, amount) {
@@ -12,7 +12,10 @@ function visit(session, amount) {
   }
   entry.seconds += amount;
   session.activeSeconds += amount;
-  if (stage.kind === 'work') session.workSeconds += amount;
+  if (stage.kind === 'work') {
+    const changeover = stage.exercise === 11 ? Math.max(0, Math.min(session.elapsed+amount,25)-Math.max(session.elapsed,20)) : 0;
+    session.workSeconds += amount-changeover;
+  }
 }
 export function finishSession(session, reachedEnd=false, now=new Date().toISOString()) {
   session.running=false;
