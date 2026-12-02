@@ -1,9 +1,9 @@
-import {EXERCISES, STAGES, TOTAL_SECONDS, sideAt} from './routine.mjs';
+import {EXERCISES, STAGES, TOTAL_SECONDS, sideAt, formatDuration} from './routine.mjs';
 import {createSession, advance, navigate, finishSession} from './session.mjs';
 import {readHistory, writeHistory, STORAGE_KEY} from './storage.mjs';
 import {figure} from './figures.mjs';
 const $=id=>document.getElementById(id);
-const format=seconds=>`${Math.floor(Math.ceil(seconds)/60).toString().padStart(2,'0')}:${(Math.ceil(seconds)%60).toString().padStart(2,'0')}`;
+const format=formatDuration;
 let sessions=[], session=null, canSave=true, lastTick=0, lastSave=0, cueKey='', lastCount='', wakeLock=null, soundContext=null;
 try { sessions=readHistory(localStorage); } catch {
   canSave=false; $('storage-warning').hidden=false;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EXERCISES,STAGES,TOTAL_SECONDS,workStage,sideAt} from '../workout/routine.mjs';
+import {EXERCISES,STAGES,TOTAL_SECONDS,workStage,sideAt,formatDuration} from '../workout/routine.mjs';
 import {createSession,advance,navigate,finishSession,validSession} from '../workout/session.mjs';
 import {readHistory,writeHistory} from '../workout/storage.mjs';
 const running=()=>({...createSession(),running:true});
@@ -45,4 +45,10 @@ test('reload restores a paused session, with complete history and failed storage
  assert.equal(restored.running,false);assert.equal(restored.elapsed,26);assert.equal(restored.workSeconds,26);
  data='broken';assert.throws(()=>readHistory(storage));data=JSON.stringify({version:1,sessions:[{...s,completed:[999]}]});assert.throws(()=>readHistory(storage));
  assert.throws(()=>writeHistory({setItem(){throw Error('quota');}},[s]));
+});
+
+test('fractional tick accumulation does not add a phantom second to history',()=>{
+ const s=running();for(let i=0;i<4981;i++)advance(s,.1);
+ assert.equal(formatDuration(s.activeSeconds),'08:18');assert.equal(formatDuration(s.workSeconds),'06:10');
+ assert.equal(formatDuration(19.9),'00:20');assert.equal(formatDuration(0),'00:00');
 });

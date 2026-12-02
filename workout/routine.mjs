@@ -25,3 +25,9 @@ export const STAGES = [
 export const TOTAL_SECONDS = STAGES.reduce((sum, stage) => sum + stage.seconds, 0);
 export function workStage(index) { return STAGES.findIndex(stage => stage.kind === 'work' && stage.exercise === index); }
 export function sideAt(elapsed) { return elapsed < 20 ? 'Right' : 'Left'; }
+
+// Remove sub-microsecond floating-point noise before displaying countdown seconds.
+export function formatDuration(seconds) {
+  const rounded=Math.max(0,Math.ceil(seconds-1e-6));
+  return `${Math.floor(rounded/60).toString().padStart(2,'0')}:${(rounded%60).toString().padStart(2,'0')}`;
+}
