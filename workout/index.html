@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15251f"><meta name="description" content="A guided 7-minute workout with pause, exercise navigation, and private practice history.">
+<title>7 Minute Workout · Phone Apps</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<main>
+<header><a class="back" href="../">← Phone Apps</a><span class="badge">MOVE EVERY DAY</span></header>
+<div class="heading"><div><p class="eyebrow">A little time. A stronger you.</p><h1>7 Minute <br>Workout<span>.</span></h1></div><img src="icon.svg" width="76" height="76" alt=""></div>
+<p class="intro" id="summary"></p>
+<div class="tabs" role="tablist" aria-label="Workout views"><button id="practice-tab" role="tab" aria-selected="true" aria-controls="practice">Practice</button><button id="history-tab" role="tab" aria-selected="false" aria-controls="history" tabindex="-1">History <span id="history-count">0</span></button></div>
+<p id="storage-warning" role="alert" hidden></p>
+<section id="practice" role="tabpanel" aria-labelledby="practice-tab">
+<div class="session-card">
+<div class="card-top"><span id="phase" class="badge">READY WHEN YOU ARE</span><span id="position"></span></div>
+<div id="figure" aria-hidden="true"></div>
+<div class="exercise-heading" aria-live="polite" aria-atomic="true"><h2 id="exercise">Your daily reset</h2><p id="instruction">A chair, a wall, and a little space. Let’s move.</p></div>
+<div class="timer"><span id="remaining">00:00</span><span id="timer-label">TOTAL ROUTINE</span></div>
+<progress id="progress" value="0" max="1" aria-label="Routine progress"></progress>
+<p class="next" id="next"></p>
+<div id="navigation" class="navigation" hidden><button id="previous" aria-label="Previous exercise">← <span>Back</span></button><button id="toggle" class="primary">Pause</button><button id="forward" aria-label="Next exercise"><span>Next</span> →</button></div>
+<button id="start" class="primary wide">Start workout <span>→</span></button>
+<div class="card-bottom"><label><input id="sound" type="checkbox" checked> Voice &amp; sound</label><button id="finish" class="text-button" hidden>End &amp; save</button></div>
+<p id="notice" class="notice" role="status"></p>
+</div>
+<div class="section-title"><h2>The routine</h2><span id="routine-duration"></span></div>
+<ol id="routine" class="routine"></ol>
+<p class="footnote">Use a stable chair and a clear space. Keep this screen visible during practice; switching apps pauses the timer. Stop if you feel pain or dizziness.</p>
+</section>
+<section id="history" role="tabpanel" aria-labelledby="history-tab" hidden>
+<div class="history-heading"><div><p class="eyebrow">Your consistency, counted</p><h2>Practice history</h2></div><button id="export" class="secondary">Export</button></div>
+<div id="history-stats" class="stats"></div><div id="history-list"></div>
+<p class="footnote">Saved only in this browser on this device. Export a backup before clearing browser data.</p>
+</section>
+<footer>SHOW UP. MOVE. FEEL GOOD.</footer>
+</main>
+</body></html>
